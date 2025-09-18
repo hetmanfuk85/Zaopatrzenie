@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stan produktów</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/quagga/0.12.1/quagga.min.js"></script>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    background: #f7f7f7;
+    max-width: 500px;
+    margin: auto;
+    padding: 10px;
+  }
+  h1 { text-align: center; }
+  .produkt {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #fff;
+    margin: 5px 0;
+    padding: 8px;
+    border-radius: 8px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+  }
+  .buttons button {
+  margin: 6px;              /* większe odstępy między przyciskami */
+  padding: 14px 22px;       /* większy rozmiar przycisku */
+  font-size: 20px;          /* większa czcionka */
+  border-radius: 10px;      /* bardziej zaokrąglone */
+}
+
+/* przyciski główne: Dodaj produkt, Pobierz produkt, Ustawienia, Do zakupu */
+div[style*="text-align:center"] > button {
+  margin: 8px;
+  padding: 16px 28px;
+  font-size: 20px;
+  border-radius: 12px;
+}
+
+  .delete { color: red; font-weight: bold; cursor: pointer; }
+  #scanner-container {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(0,0,0,0.8);
+    display: none;
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+    z-index: 20;
+  }
+  #scanner { width: 90%; max-width: 400px; }
+  #close-scan {
+    margin-top: 10px;
+    padding: 8px 16px;
+    background: white;
+    border: none;
+    border-radius: 8px;
+    font-size: 16px;
+  }
+  .modal {
+    display: none;
+    position: fixed;
+    z-index: 15;
+    left: 0; top: 0;
+    width: 100%; height: 100%;
+    background: rgba(0,0,0,0.5);
+    justify-content: center;
+    align-items: center;
+  }
+  .modal-content {
+    background: #fff;
+    padding: 15px;
+    border-radius: 10px;
+    width: 90%;
+    max-width: 400px;
+    text-align: center;
+  }
+  .modal-content input, .modal-content select {
+  width: 100%;            /* pełna szerokość na telefonie */
+  margin: 8px 0;
+  padding: 12px;          /* większe pole */
+  border-radius: 8px;
+  border: 1px solid #ccc;
+  font-size: 16px;        /* większa czcionka */
+  box-sizing: border-box;
+}
+
+.modal-content button {
+  margin: 6px;
+  padding: 12px 20px;     /* wygodne na telefonie */
+  border-radius: 8px;
+  border: none;
+  cursor: pointer;
+  font-size: 16px;
+}
+
+#szukaj {
+  width: 100%;
+  padding: 12px;
+  margin: 10px 0;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  font-size: 16px;
+  box-sizing: border-box;
+}
+
+ .ustawienia-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #fff;
+  margin: 5px 0;
+  padding: 6px;
+  border-radius: 8px;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+  gap: 5px;
+}
+.ustawienia-item input {
+  flex: 1;
+  margin: 0 3px;
+  padding: 4px;
+}
+.ustawienia-item button {
+  flex: 0;
+  margin-left: 5px;
+}
+#lista {
+  max-height: none;
+  overflow-y: visible;
+}
+
+#ustawienia-lista {
+  max-height: none;
+  overflow-y: visible;
+}
+
+
+</style>
+</head>
+<body>
+<h1>Stan produktów</h1>
+
+<input type="text" id="szukaj" placeholder="Szukaj produktu" oninput="wyszukaj()">
+
+<div style="text-align:center; margin:15px 0;">
+  <button onclick="otworzModal('dodaj')">➕ Dodaj produkt</button>
+  <button onclick="otworzModal('pobierz')">➖ Pobierz produkt</button>
+  <button onclick="otworzUstawienia()">⚙️ Ustawienia</button>
+  <button onclick="otworzDoZakupu()">🛒 Do zakupu</button>
+</div>
+
+
+<div id="lista"></div>
+
+<!-- Modal Dodaj/Pobierz -->
+<div id="modal" class="modal">
+  <div class="modal-content">
+    <h3 id="modal-title"></h3>
+    <div id="modal-nazwa-container"></div>
+    <input type="number" id="modal-ilosc" placeholder="Ilość" min="1">
+
+    <div>
+      <button onclick="otworzSkaner()">📷 Skanuj kod</button>
+    </div>
+    <div>
+      <button onclick="zapiszModal()">✅ Zapisz</button>
+      <button onclick="zamknijModal()">❌ Anuluj</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Ustawienia -->
+<div id="ustawienia-modal" class="modal">
+  <div class="modal-content">
+    <h3>⚙️ Ustawienia produktów</h3>
+    <div id="ustawienia-lista"></div>
+  <button onclick="dodajUstawienie()">➕ Dodaj pozycję</button>
+<button onclick="czyscBaze()">🧹 Czyść bazę</button>
+<button onclick="eksportujBaze()">📤 Eksportuj bazę</button>
+<input type="file" id="import-file" accept="application/json" style="display:none" onchange="importujBaze(event)">
+<button onclick="document.getElementById('import-file').click()">📥 Importuj bazę</button>
+<br>
+<button onclick="zamknijUstawienia()">❌ Zamknij</button>
+
+
+  </div>
+</div>
+
+<!-- Modal Do zakupu -->
+<div id="zakupy-modal" class="modal">
+  <div class="modal-content">
+    <h3>🛒 Lista do zakupu</h3>
+    <div id="zakupy-lista"></div>
+    <button onclick="zamknijZakupy()">❌ Zamknij</button>
+  </div>
+</div>
+
+
+
+
+<!-- Skaner -->
+<div id="scanner-container">
+  <div id="scanner"></div>
+  <button id="close-scan" onclick="zamknijSkaner()">Zamknij</button>
+</div>
+
+
+<script>
+  let produkty = JSON.parse(localStorage.getItem("produkty")) || [];
+  let mapaKodow = JSON.parse(localStorage.getItem("mapaKodow")) || {};
+  let minIlosc = JSON.parse(localStorage.getItem("minIlosc")) || {};
+  let tryb = null;
+  let aktualnyKod = null;
+
+  function zapisz() {
+    localStorage.setItem("produkty", JSON.stringify(produkty));
+    localStorage.setItem("mapaKodow", JSON.stringify(mapaKodow));
+    localStorage.setItem("minIlosc", JSON.stringify(minIlosc));
+  }
+
+  function wyswietl() {
+    const lista = document.getElementById("lista");
+    lista.innerHTML = "";
+    const produktyPosortowane = [...produkty].sort((a, b) => a.nazwa.localeCompare(b.nazwa));
+produktyPosortowane.forEach((p) => {
+  const i = produkty.indexOf(p);
+  const div = document.createElement("div");
+  div.className = "produkt";
+  const min = minIlosc[p.nazwa] || 0;
+  div.innerHTML = `
+    <span style="color:${p.ilosc <= min ? 'red' : 'black'}">
+      ${p.nazwa}: <strong>${p.ilosc}</strong>
+    </span>
+    <div class="buttons">
+      <button onclick="zmienIlosc(${i}, -1)">-</button>
+      <button onclick="zmienIlosc(${i}, 1)">+</button>
+      <span class="delete" onclick="usunProdukt(${i})">🗑</span>
+    </div>`;
+  lista.appendChild(div);
+});
+
+  }
+
+  function otworzModal(trybWybrany) {
+    tryb = trybWybrany;
+    aktualnyKod = null;
+    document.getElementById("modal-title").innerText = tryb === "dodaj" ? "Dodaj produkt" : "Pobierz produkt";
+    document.getElementById("modal-ilosc").value = "";
+
+    const container = document.getElementById("modal-nazwa-container");
+    container.innerHTML = "";
+
+    if (tryb === "dodaj") {
+      container.innerHTML = `
+        <input id="modal-nazwa" placeholder="Nazwa" oninput="synchronizujNazwe()">
+        <input id="modal-kod" placeholder="Kod kreskowy" oninput="synchronizujKod()">`;
+    } else if (tryb === "pobierz") {
+  if (produkty.length === 0) {
+    container.innerHTML = `<p>Brak produktów w magazynie</p>`;
+  } else {
+    // Sortowanie produktów po nazwie
+    const produktyPosortowane = [...produkty].sort((a, b) => a.nazwa.localeCompare(b.nazwa));
+
+    // Select nazwy produktu
+    const selectNazwa = document.createElement("select");
+    selectNazwa.id = "modal-nazwa";
+    const placeholderN = document.createElement("option");
+    placeholderN.textContent = "Nazwa produktu";
+    placeholderN.disabled = true;
+    placeholderN.selected = true;
+    selectNazwa.appendChild(placeholderN);
+
+    produktyPosortowane.forEach(p => {
+      const optionN = document.createElement("option");
+      optionN.value = p.nazwa;
+      optionN.textContent = `${p.nazwa} (${p.ilosc} szt)`;
+      selectNazwa.appendChild(optionN);
+    });
+
+    // Select kodu kreskowego
+    const selectKod = document.createElement("select");
+    selectKod.id = "modal-kod";
+    const placeholderK = document.createElement("option");
+    placeholderK.textContent = "Kod kreskowy";
+    placeholderK.disabled = true;
+    placeholderK.selected = true;
+    selectKod.appendChild(placeholderK);
+
+    // Wyciągamy kody i sortujemy alfabetycznie
+    const kody = produktyPosortowane.map(p => {
+      return Object.keys(mapaKodow).find(k => mapaKodow[k] === p.nazwa) || "";
+    }).sort((a, b) => a.localeCompare(b));
+
+    kody.forEach(kod => {
+      const optionK = document.createElement("option");
+      optionK.value = kod;
+      optionK.textContent = kod || "brak kodu";
+      selectKod.appendChild(optionK);
+    });
+
+    // Pole ilości
+    const inputIlosc = document.getElementById("modal-ilosc");
+    inputIlosc.placeholder = "Ilość";
+
+    // Synchronizacja selectów
+    selectNazwa.onchange = () => {
+      const nazwa = selectNazwa.value;
+      const kod = Object.keys(mapaKodow).find(k => mapaKodow[k] === nazwa) || "";
+      selectKod.value = kod;
+      ustawMaxIlosc();
+    };
+
+    selectKod.onchange = () => {
+      const kod = selectKod.value;
+      if (mapaKodow[kod]) {
+        selectNazwa.value = mapaKodow[kod];
+        ustawMaxIlosc();
+      }
+    };
+
+    container.appendChild(selectNazwa);
+    container.appendChild(selectKod);
+
+    ustawMaxIlosc();
+  }
+}
+
+
+
+    document.getElementById("modal").style.display = "flex";
+  }
+
+  function ustawMaxIlosc() {
+    const select = document.getElementById("modal-nazwa");
+    if (!select) return;
+    const nazwa = select.value;
+    const produkt = produkty.find(p => p.nazwa === nazwa);
+    if (!produkt) return;
+    const inputIlosc = document.getElementById("modal-ilosc");
+    inputIlosc.max = produkt.ilosc;
+    if (parseInt(inputIlosc.value) > produkt.ilosc) {
+      inputIlosc.value = produkt.ilosc;
+    }
+  }
+
+  function synchronizujNazwe() {
+    const nazwa = document.getElementById("modal-nazwa").value.trim();
+    if (nazwa) {
+      for (const k in mapaKodow) {
+        if (mapaKodow[k] === nazwa) {
+          document.getElementById("modal-kod").value = k;
+          return;
+        }
+      }
+    }
+  }
+
+  function synchronizujKod() {
+    const kod = document.getElementById("modal-kod").value.trim();
+    if (kod && mapaKodow[kod]) {
+      document.getElementById("modal-nazwa").value = mapaKodow[kod];
+    }
+  }
+
+  function zamknijModal() {
+    document.getElementById("modal").style.display = "none";
+  }
+
+  function zapiszModal() {
+    const nazwaEl = document.getElementById("modal-nazwa");
+    const kodEl = document.getElementById("modal-kod");
+    const nazwa = nazwaEl ? nazwaEl.value.trim() : null;
+    const kod = kodEl ? kodEl.value.trim() : null;
+    const ilosc = parseInt(document.getElementById("modal-ilosc").value) || 1;
+
+    if (!nazwa) { alert("⚠️ Podaj nazwę produktu"); return; }
+
+    if (tryb === "dodaj") {
+      let istnieje = produkty.find(p => p.nazwa === nazwa);
+      if (istnieje) {
+        istnieje.ilosc += ilosc;
+      } else {
+        produkty.push({ nazwa, ilosc });
+      }
+      if (kod) mapaKodow[kod] = nazwa;
+    } else if (tryb === "pobierz") {
+      let produkt = produkty.find(p => p.nazwa === nazwa);
+      if (!produkt) { alert("⚠️ Produkt nie istnieje w magazynie!"); return; }
+      if (ilosc > produkt.ilosc) { alert(`⚠️ Dostępne tylko ${produkt.ilosc} sztuk!`); return; }
+      produkt.ilosc -= ilosc;
+    }
+
+    zapisz();
+    wyswietl();
+    zamknijModal();
+  }
+
+  function zmienIlosc(i, zmiana) {
+    produkty[i].ilosc += zmiana;
+    if (produkty[i].ilosc < 0) produkty[i].ilosc = 0;
+    zapisz();
+    wyswietl();
+  }
+
+  function usunProdukt(i) {
+    produkty.splice(i, 1);
+    zapisz();
+    wyswietl();
+  }
+
+ function otworzSkaner() {
+  document.getElementById("scanner-container").style.display = "flex";
+  Quagga.init({
+    inputStream: {
+      type: "LiveStream",
+      target: document.querySelector('#scanner'),
+      constraints: { facingMode: "environment", width: 640, height: 480 }
+    },
+    decoder: { readers: ["ean_reader", "upc_reader", "upc_e_reader"] }
+  }, function(err) {
+    if (err) {
+      alert("Nie udało się uruchomić kamery.");
+      return;
+    }
+    Quagga.start();
+    Quagga.onDetected(onCodeDetected);
+  });
+}
+
+
+
+
+
+  function onCodeDetected(result) {
+    const kod = result.codeResult.code;
+    aktualnyKod = kod;
+    Quagga.offDetected(onCodeDetected);
+    zamknijSkaner();
+    if (mapaKodow[kod]) {
+      const nazwa = mapaKodow[kod];
+      const nazwaEl = document.getElementById("modal-nazwa");
+      if (nazwaEl) nazwaEl.value = nazwa;
+      const kodEl = document.getElementById("modal-kod");
+      if (kodEl) kodEl.value = kod;
+      if (tryb === "pobierz") ustawMaxIlosc();
+    } else {
+      alert("Nowy kod – podaj nazwę produktu i zostanie zapamiętana.");
+      const kodEl = document.getElementById("modal-kod");
+      if (kodEl) kodEl.value = kod;
+    }
+  }
+
+  function zamknijSkaner() {
+    Quagga.stop();
+    document.getElementById("scanner-container").style.display = "none";
+  }
+
+  function wyszukaj() {
+    const fraza = document.getElementById("szukaj").value.toLowerCase();
+    const lista = document.getElementById("lista");
+    lista.querySelectorAll(".produkt").forEach(el => {
+      el.style.display = el.innerText.toLowerCase().includes(fraza) ? "flex" : "none";
+    });
+  }
+
+  function otworzUstawienia() {
+    const lista = document.getElementById("ustawienia-lista");
+    lista.innerHTML = "";
+    Object.keys(mapaKodow)
+  .sort((a, b) => mapaKodow[a].localeCompare(mapaKodow[b]))
+  .forEach(kod => {
+    const nazwa = mapaKodow[kod];
+    const min = minIlosc[nazwa] || 0;
+    const div = document.createElement("div");
+    div.className = "ustawienia-item";
+    div.innerHTML = `
+    <input value="${nazwa}" onchange="zmienNazwe('${kod}', this.value)">
+    <input value="${kod}" onchange="zmienKod('${kod}', this.value)">
+    <input type="number" min="0" value="${min}" onchange="zmienMinIlosc('${nazwa}', this.value)">
+    <button onclick="usunUstawienie('${kod}')">🗑</button>
+  `;
+    lista.appendChild(div);
+  });
+
+    document.getElementById("ustawienia-modal").style.display = "flex";
+  }
+
+  function zmienNazwe(kod, nowaNazwa) {
+    const stara = mapaKodow[kod];
+    mapaKodow[kod] = nowaNazwa;
+    let produkt = produkty.find(p => p.nazwa === stara);
+    if (produkt) produkt.nazwa = nowaNazwa;
+    if (minIlosc[stara] !== undefined) {
+      minIlosc[nowaNazwa] = minIlosc[stara];
+      delete minIlosc[stara];
+    }
+    zapisz(); wyswietl();
+  }
+
+  function zmienKod(staryKod, nowyKod) {
+    const nazwa = mapaKodow[staryKod];
+    delete mapaKodow[staryKod];
+    mapaKodow[nowyKod] = nazwa;
+    zapisz();
+  }
+
+  function zmienMinIlosc(nazwa, val) {
+    minIlosc[nazwa] = parseInt(val);
+    zapisz(); wyswietl();
+  }
+
+  function usunUstawienie(kod) {
+    const nazwa = mapaKodow[kod];
+    delete mapaKodow[kod];
+    delete minIlosc[nazwa];
+    zapisz(); wyswietl(); otworzUstawienia();
+  }
+
+  function dodajUstawienie() {
+    const kod = prompt("Podaj kod kreskowy:") || "";
+    const nazwa = prompt("Podaj nazwę produktu:") || "";
+    if (kod && nazwa) {
+      mapaKodow[kod] = nazwa;
+      if (!produkty.find(p => p.nazwa === nazwa)) {
+        produkty.push({ nazwa, ilosc: 0 });
+      }
+      zapisz(); wyswietl(); otworzUstawienia();
+    }
+  }
+
+function czyscBaze() {
+  if (confirm("⚠️ Czy na pewno chcesz wyczyścić całą bazę produktów?")) {
+    produkty = [];
+    mapaKodow = {};
+    minIlosc = {};
+    zapisz();
+    wyswietl();
+    otworzUstawienia();
+  }
+}
+
+  function zamknijUstawienia() {
+    document.getElementById("ustawienia-modal").style.display = "none";
+  }
+function otworzDoZakupu() {
+  const lista = document.getElementById("zakupy-lista");
+  lista.innerHTML = "";
+
+  const produktyDoZakupu = produkty.filter(p => {
+    const min = minIlosc[p.nazwa] || 0;
+    return p.ilosc < min;
+  }).sort((a, b) => a.nazwa.localeCompare(b.nazwa));
+
+  if (produktyDoZakupu.length === 0) {
+    lista.innerHTML = "<p>✅ Wszystkie produkty są powyżej minimalnego stanu.</p>";
+  } else {
+    produktyDoZakupu.forEach(p => {
+      const min = minIlosc[p.nazwa] || 0;
+      const div = document.createElement("div");
+      div.className = "produkt";
+      div.innerHTML = `${p.nazwa}: <strong>${p.ilosc}</strong> (min: ${min})`;
+      lista.appendChild(div);
+    });
+  }
+
+  document.getElementById("zakupy-modal").style.display = "flex";
+}
+
+function zamknijZakupy() {
+  document.getElementById("zakupy-modal").style.display = "none";
+}
+
+
+
+  wyswietl();
+function eksportujBaze() {
+  const dane = {
+    produkty,
+    mapaKodow,
+    minIlosc
+  };
+  const blob = new Blob([JSON.stringify(dane, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "baza_magazyn.json";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function importujBaze(event) {
+  const plik = event.target.files[0];
+  if (!plik) return;
+
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const dane = JSON.parse(e.target.result);
+      if (dane.produkty && dane.mapaKodow && dane.minIlosc) {
+        produkty = dane.produkty;
+        mapaKodow = dane.mapaKodow;
+        minIlosc = dane.minIlosc;
+        zapisz();
+        wyswietl();
+        otworzUstawienia();
+        alert("✅ Baza danych została zaimportowana.");
+      } else {
+        alert("⚠️ Plik nie zawiera poprawnych danych.");
+      }
+    } catch (err) {
+      alert("⚠️ Błąd przy wczytywaniu pliku: " + err.message);
+    }
+  };
+  reader.readAsText(plik);
+}
+
+</script>
+</body>
+</html>
